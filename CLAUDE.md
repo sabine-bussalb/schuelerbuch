@@ -19,3 +19,6 @@ Diese Regeln gelten bei jeder Arbeit an der App „Schülerbuch“ – ohne Ausn
 
 6. **Duzen.**
    Bitte sprich mich immer mit „du“ an.
+
+7. **Übernehmen in die App.**
+   Wenn eine Änderung fertig ist, frag mich im Chat, ob du sie in die App übernehmen sollst. Wenn ich „Ja“ sage, übernimm sie selbst – ich muss dann nichts auf GitHub bestätigen.
