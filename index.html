@@ -660,6 +660,7 @@ VIEWS.student=()=>{
  out+=block("Erinnerungen fürs nächste Mal",`<div class="card list">${rs.length?rs.map(remRow).join(""):`<p class="none">Nichts vorgemerkt.</p>`}</div>`,`<button class="btn ghost sm" data-act="addRem" data-sid="${h(st.id)}">${icon("plus")} Neu</button>`);
  // Stunden
  const hist=(lessonIdx().bySid[st.id]||[]).filter(l=>l.date<=t&&l.status!=="offen").sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time));
+ out+=historyHtml(st,hist);
  out+=block("Nächste Stunden",`<div class="card list">${nx.length?nx.map(l=>lessonRow(l,true)).join(""):`<p class="none">Für die nächsten Wochen ist keine Stunde geplant.</p>`}</div>`,`<button class="btn ghost sm" data-act="addAppt" data-date="${t}" data-sid="${h(st.id)}">${icon("plus")} Einzeltermin</button>`);
  out+=block(`Unterrichtstagebuch <span style="text-transform:none;letter-spacing:0;font-weight:400">(${hist.filter(l=>l.status==="gehalten").length} Stunden gehalten)</span>`,`<div id="diary">${diaryHtml(st,hist)}</div>`);
  return out;
@@ -1160,14 +1161,24 @@ function openStamp(sid,cid,i,todayTaken){const st=D.students[sid];if(!st)return;
 function markHeld(id){const l=lessonById(id);if(!l)return;const prev=D.lessons[id]?JSON.parse(JSON.stringify(D.lessons[id])):null;l.status="gehalten";saveLesson(l);const st=D.students[l.sid];
  let msg=`${st?st.name:"Stunde"}: gehalten`;if(st&&st.billing==="zehner"){const c=cardStats(st);msg+=c.none?" · keine Karte!":` · noch ${Math.max(c.remaining,0)} auf der Karte`}
  toast(msg,"Rückgängig",()=>{if(prev)D.lessons[id]=prev;else delete D.lessons[id];changed();toast("Rückgängig gemacht.")})}
+document.addEventListener("toggle",e=>{const d=e.target;if(d&&d.dataset&&d.dataset.hbox){S.hOpen=S.hOpen||{};S.hOpen[d.dataset.hbox]=d.open}},true);
+function historyHtml(st,hist){
+ const H=hist.filter(l=>l.status==="gehalten"||hasNotes(l));
+ const rep={};for(const l of H)if(l.status==="gehalten"&&l.pieces)for(const raw of l.pieces.split(/\n/)){const t=raw.trim();if(!t)continue;const k=t.toLowerCase();const r=rep[k]=rep[k]||{name:t,n:0,first:l.date,last:l.date};r.n++;if(l.date<r.first)r.first=l.date;if(l.date>r.last)r.last=l.date}
+ const R=Object.values(rep).sort((a,b)=>b.last.localeCompare(a.last));
+ const T=H.filter(l=>l.tech&&l.tech.trim()),N=H.filter(l=>l.note&&l.note.trim());
+ const box=(icn,title,count,rows,empty)=>`<details class="card rep" data-hbox="${title}" ${(S.hOpen||{})[title]?"open":""} style="margin-bottom:10px"><summary><b>${icn} ${title}</b> <span class="muted">· ${count}</span></summary><div class="replist">${rows||`<p class="none">${empty}</p>`}</div></details>`;
+ const noteRows=(L,f)=>L.map(l=>`<button type="button" class="reprow" data-act="lesson" data-id="${h(l.id)}" style="justify-content:flex-start"><span class="muted" style="white-space:nowrap;min-width:92px">${fmtD(l.date)}</span><span style="white-space:pre-wrap">${h(l[f].trim())}</span></button>`).join("");
+ const body=box("🎵","Stücke",`${R.length} Stück${R.length===1?"":"e"}`,R.map(r=>`<button type="button" class="reprow" data-act="diarySearch" data-jump="1" data-sid="${h(st.id)}" data-q="${h(r.name)}"><span>${h(r.name)}</span><span class="muted">${r.n}× · ${r.first===r.last?fmtD(r.last):`${fmtD(r.first)} – ${fmtD(r.last)}`}</span></button>`).join(""),"Noch keine Stücke notiert.")
+  +box("🎤","Technik",`${T.length} Notiz${T.length===1?"":"en"}`,noteRows(T,"tech"),"Noch nichts zur Technik notiert.")
+  +box("📝","Sonstiges",`${N.length} Notiz${N.length===1?"":"en"}`,noteRows(N,"note"),"Noch nichts Sonstiges notiert.");
+ return block("Historie",body);
+}
 function diaryHtml(st,hist){
  if(!hist.length)return`<div class="card list"><p class="none">Hier erscheinen alle vergangenen Stunden mit deinen Notizen, sobald du sie als gehalten oder abgesagt markiert hast.</p></div>`;
  const q=(S.dq&&S.dqSid===st.id?S.dq:"").trim().toLowerCase();
- const rep={};for(const l of hist)if(l.status==="gehalten"&&l.pieces)for(const raw of l.pieces.split(/\n/)){const t=raw.trim();if(!t)continue;const k=t.toLowerCase();const r=rep[k]=rep[k]||{name:t,n:0,first:l.date,last:l.date};r.n++;if(l.date<r.first)r.first=l.date;if(l.date>r.last)r.last=l.date}
- const R=Object.values(rep).sort((a,b)=>b.last.localeCompare(a.last));
  let L=hist;if(q)L=hist.filter(l=>[l.pieces,l.tech,l.note].join(" ").toLowerCase().includes(q));
  const lim=q||S.histAll?L.length:15;let out=`<input class="search" type="search" data-diaryq="${h(st.id)}" placeholder="Notizen durchsuchen, z. B. ein Stück oder „Atmung“ …" value="${h(q?S.dq:"")}" autocomplete="off" aria-label="Notizen durchsuchen" style="margin-bottom:10px">`;
- if(R.length&&!q)out+=`<details class="card rep" style="margin-bottom:10px"><summary><b>🎵 Repertoire</b> <span class="muted">· ${R.length} Stück${R.length===1?"":"e"}</span></summary><div class="replist">${R.map(r=>`<button type="button" class="reprow" data-act="diarySearch" data-sid="${h(st.id)}" data-q="${h(r.name)}"><span>${h(r.name)}</span><span class="muted">${r.n}× · ${fmtD(r.first)===fmtD(r.last)?fmtD(r.last):`${fmtD(r.first)} – ${fmtD(r.last)}`}</span></button>`).join("")}</div></details>`;
  if(!L.length)return out+`<div class="card list"><p class="none">Keine Notiz gefunden.</p></div>`;
  let y=null,rows="";
  for(const l of L.slice(0,lim)){const yy=l.date.slice(0,4);if(yy!==y){y=yy;rows+=`<div class="yhead">${yy}</div>`}
@@ -1399,7 +1410,7 @@ const ACT={
  nav:d=>go(d.view),
  student:d=>go("student",d.id),
  back:()=>go(S.from&&S.from!=="student"?S.from:"students"),
- punch:d=>quickStamp(d.sid,d.cid),slot:d=>openStamp(d.sid,d.cid,+d.i),diarySearch:d=>{S.dq=d.q||"";S.dqSid=d.sid;render()},weekPrev:()=>{S.week=addDays(S.week,-7);render()},weekNext:()=>{S.week=addDays(S.week,7);render()},weekToday:()=>{S.week=mondayOf(todayStr());render()},
+ punch:d=>quickStamp(d.sid,d.cid),slot:d=>openStamp(d.sid,d.cid,+d.i),diarySearch:d=>{S.dq=d.q||"";S.dqSid=d.sid;render();if(d.jump)setTimeout(()=>{const w=$("#diary");if(w)w.scrollIntoView({behavior:"smooth",block:"start"})},80)},weekPrev:()=>{S.week=addDays(S.week,-7);render()},weekNext:()=>{S.week=addDays(S.week,7);render()},weekToday:()=>{S.week=mondayOf(todayStr());render()},
  payPrev:()=>{S.payMonth=addMonths(S.payMonth,-1);render()},payNext:()=>{S.payMonth=addMonths(S.payMonth,1);render()},
  lesson:d=>openLesson(d.id),
  held:d=>markHeld(d.id),
